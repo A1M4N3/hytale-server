@@ -1,0 +1,26 @@
+# Hytale Dedicated Server - Docker Compose Example
+# Copy this file to docker-compose.yml and run: docker-compose up -d
+
+services:
+  hytale:
+    image: a1m4n3/hytale-server:latest
+    container_name: hytale-server
+    restart: unless-stopped
+    ports:
+      # Game server (UDP/QUIC)
+      - "5520:5520/udp"
+      # Web admin panel
+      - "9000:9000"
+    volumes:
+      # All server data in one folder
+      - ./data:/data
+    environment:
+      # Optional: Change web admin port
+      - WEB_ADMIN_PORT=9000
+
+# First run:
+#   1. docker-compose up (creates config and exits)
+#   2. Edit data/server.conf, set READY=true
+#   3. docker-compose up -d
+#   4. Follow auth link in: docker-compose logs -f
+#   5. Open http://localhost:9000

@@ -1,0 +1,72 @@
+# =============================================================================
+# Hytale Server Configuration
+# =============================================================================
+# Fill in your settings below, then set READY=true to start the server.
+# =============================================================================
+
+# Set to 'true' when you're done configuring. Server won't start until this is true.
+READY=false
+
+# =============================================================================
+# Server Settings
+# =============================================================================
+
+# JVM memory allocation (adjust based on player count)
+# Small (1-20 players):   -Xms2G -Xmx4G
+# Medium (20-50 players): -Xms4G -Xmx8G
+# Large (50+ players):    -Xms8G -Xmx16G
+JAVA_OPTS="-Xms4G -Xmx8G"
+
+# Server port (UDP/QUIC protocol)
+SERVER_PORT=5520
+
+# Auto-download server updates on startup
+AUTO_UPDATE=true
+
+# Use Ahead-of-Time cache for faster startup
+AOT_CACHE=true
+
+# Disable crash reporting to Hytale (useful during development)
+DISABLE_SENTRY=false
+
+# Allow operator commands (required for /op, /ban, etc.)
+ALLOW_OP=true
+
+# Load early/experimental plugins (unsupported - may cause instability)
+ACCEPT_EARLY_PLUGINS=false
+
+# =============================================================================
+# Backup Settings
+# =============================================================================
+
+# Enable automatic world backups
+ENABLE_BACKUP=true
+
+# Minutes between backups
+BACKUP_FREQUENCY=30
+
+# =============================================================================
+# Discord Webhooks (Optional)
+# =============================================================================
+# Get notified in Discord when server starts, stops, or crashes.
+#
+# To set up:
+# 1. In Discord: Server Settings > Integrations > Webhooks > New Webhook
+# 2. Copy the webhook URL and paste it below
+# 3. Leave empty to disable Discord notifications
+
+DISCORD_WEBHOOK_URL=
+DISCORD_SERVER_NAME="Hytale Server"
+
+# =============================================================================
+# Auto-Restart Settings
+# =============================================================================
+
+# Automatically restart if server crashes
+AUTO_RESTART=true
+
+# Seconds to wait before restarting
+RESTART_DELAY=10
+
+# Maximum restarts per hour (prevents crash loops)
+MAX_RESTARTS=5

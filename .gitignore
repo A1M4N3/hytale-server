@@ -1,0 +1,44 @@
+# Data directory (user data, not for version control)
+data/
+
+# Node modules
+node_modules/
+web-admin/node_modules/
+
+# Next.js build
+web-admin/.next/
+web-admin/out/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs
+*.log
+
+# Test data
+/tmp/
+
+# Credentials (never commit)
+.hytale-downloader-credentials.json
+*.credentials.json
+
+# Binary downloads (large files)
+hytale-downloader-linux-amd64
+hytale-downloader-windows-amd64.exe
+hytale-downloader.zip
+*.tar.gz
+
+# Local config (template is tracked)
+server.conf

@@ -1,0 +1,80 @@
+# =============================================================================
+# Docker Build Exclusions
+# =============================================================================
+
+# Volumes (local test data - not part of image)
+volumes/
+.volumes/
+data/
+
+# Git
+.git/
+.gitignore
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+*.tmp
+*.temp
+.cache/
+
+# =============================================================================
+# Hytale Server Files (downloaded at runtime)
+# =============================================================================
+HytaleServer.jar
+Assets.zip
+HytaleServer.aot
+*.zip
+
+# =============================================================================
+# Credentials (NEVER include in image)
+# =============================================================================
+.hytale-downloader-credentials.json
+*credentials*
+*.pem
+*.key
+.env
+.env.*
+
+# =============================================================================
+# Hytale Downloader (only binary needed, not archive)
+# =============================================================================
+hytale-downloader.zip
+hytale-downloader-windows-amd64.exe
+hytale-downloader-linux-amd64
+
+# =============================================================================
+# Documentation (not needed in image)
+# =============================================================================
+DOCKER_HUB.md
+LICENSE
+*.md
+!README.md
+
+# =============================================================================
+# Build artifacts
+# =============================================================================
+# Web admin (built fresh in Docker)
+web-admin/node_modules/
+web-admin/.next/
+web-admin/out/
+
+# Docker export
+*.tar
+*.tar.gz
+
+# Claude/AI files
+.claude/

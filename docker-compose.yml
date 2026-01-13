@@ -1,0 +1,32 @@
+version: '3.8'
+
+services:
+  hytale:
+    build: .
+    image: hytale-server:latest
+    container_name: hytale-server
+    restart: unless-stopped
+
+    # Host networking for UDP/QUIC (game server)
+    # Note: This also exposes the web admin on host port 9000
+    network_mode: host
+
+    volumes:
+      # All config and data lives here
+      # Edit /data/server.conf to configure
+      - ./data:/data
+
+    # Interactive mode for first-time auth
+    stdin_open: true
+    tty: true
+
+    environment:
+      - WEB_ADMIN_PORT=9000
+
+    # Updated healthcheck to include web admin
+    healthcheck:
+      test: ["CMD-SHELL", "(pgrep -f HytaleServer.jar || exit 1) && (curl -sf http://localhost:9000/api/status || exit 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
