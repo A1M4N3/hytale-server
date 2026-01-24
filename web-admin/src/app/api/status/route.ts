@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { readFileSync, existsSync } from 'fs';
+import { readFileSync, existsSync, statSync } from 'fs';
 import { execSync } from 'child_process';
-import { PID_FILE, START_TIME_FILE } from '@/lib/constants';
+import { PID_FILE, START_TIME_FILE, CONTROL_PIPE } from '@/lib/constants';
 import type { ServerStatus } from '@/types';
 
 function formatUptime(seconds: number): string {
@@ -72,12 +72,24 @@ export async function GET() {
       // Use default
     }
 
+    // Check if control pipe is ready
+    let controlReady = false;
+    try {
+      if (existsSync(CONTROL_PIPE)) {
+        const stats = statSync(CONTROL_PIPE);
+        controlReady = stats.isFIFO();
+      }
+    } catch {
+      // Pipe not ready
+    }
+
     const status: ServerStatus = {
       running,
       pid,
       uptime,
       startTime,
       port,
+      controlReady,
     };
 
     return NextResponse.json(status);

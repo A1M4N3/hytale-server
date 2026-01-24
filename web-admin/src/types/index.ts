@@ -4,6 +4,7 @@ export interface ServerStatus {
   uptime: string;
   startTime: string | null;
   port: number;
+  controlReady: boolean;
 }
 
 export interface ServerMetrics {

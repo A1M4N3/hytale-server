@@ -604,8 +604,13 @@ handle_control_commands() {
         if read -r cmd < "$CONTROL_PIPE" 2>/dev/null; then
             log "Control command received: $cmd"
             case "$cmd" in
+                START)
+                    log "Start requested via web admin"
+                    touch /tmp/hytale-start-requested
+                    ;;
                 RESTART)
                     log "Restart requested via web admin"
+                    touch /tmp/hytale-restart-requested
                     if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
                         kill -TERM "$SERVER_PID" 2>/dev/null || true
                     fi
@@ -613,6 +618,7 @@ handle_control_commands() {
                 SHUTDOWN)
                     log "Shutdown requested via web admin"
                     CLEAN_SHUTDOWN=true
+                    rm -f /tmp/hytale-restart-requested
                     if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
                         kill -TERM "$SERVER_PID" 2>/dev/null || true
                     fi
@@ -841,26 +847,133 @@ if [ "$ACCEPT_EARLY_PLUGINS" = "true" ]; then
 fi
 
 # =============================================================================
-# Start Server
+# Server Management Functions
+# =============================================================================
+
+start_game_server() {
+    if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
+        log "Server already running (PID: $SERVER_PID)"
+        return 1
+    fi
+
+    log "Starting Hytale server..."
+
+    # Try to auto-authenticate using stored tokens
+    refresh_oauth_tokens || true
+
+    log "Command: $JAVA_CMD"
+
+    discord_starting
+
+    # Setup server input pipe
+    setup_server_input
+
+    # Run server as background process with input pipe
+    cd "$WORK_DIR"
+    $JAVA_CMD < "$SERVER_INPUT_PIPE" &
+    SERVER_PID=$!
+    update_pid_file
+
+    log "Server started (PID: $SERVER_PID)"
+    discord_online
+}
+
+stop_game_server() {
+    if [ -z "$SERVER_PID" ] || ! kill -0 "$SERVER_PID" 2>/dev/null; then
+        log "Server not running"
+        SERVER_PID=""
+        clear_pid_file
+        return 0
+    fi
+
+    log "Stopping server (PID: $SERVER_PID)..."
+    discord_stopping
+
+    kill -TERM "$SERVER_PID" 2>/dev/null || true
+
+    # Wait for graceful shutdown (max 30 seconds)
+    local count=0
+    while kill -0 "$SERVER_PID" 2>/dev/null && [ $count -lt 30 ]; do
+        sleep 1
+        count=$((count + 1))
+    done
+
+    # Force kill if still running
+    if kill -0 "$SERVER_PID" 2>/dev/null; then
+        log "Force killing server..."
+        kill -9 "$SERVER_PID" 2>/dev/null || true
+    fi
+
+    wait "$SERVER_PID" 2>/dev/null || true
+    SERVER_PID=""
+    clear_pid_file
+    cleanup_server_input
+
+    log "Server stopped"
+}
+
+# =============================================================================
+# Main Server Loop
 # =============================================================================
 
 echo ""
 echo "=========================================="
-echo "  Starting Hytale Server"
+echo "  Hytale Server Ready"
 echo "=========================================="
 echo "Port:        $SERVER_PORT/udp"
 echo "Memory:      $JAVA_OPTS"
 echo "Backups:     $ENABLE_BACKUP (every ${BACKUP_FREQUENCY}m)"
 echo "Web Admin:   http://localhost:$WEB_ADMIN_PORT"
 echo ""
-
-# Try to auto-authenticate using stored tokens
-refresh_oauth_tokens || true
-
 log "Command: $JAVA_CMD"
 echo ""
 
-discord_starting
+# Auto-start server on first run
+AUTO_START="${AUTO_START:-true}"
+if [ "$AUTO_START" = "true" ]; then
+    start_game_server
+fi
 
-# Run server in foreground (exec replaces shell)
-exec $JAVA_CMD
+# Main loop - monitor server and handle commands
+while true; do
+    # Check for start request
+    if [ -f /tmp/hytale-start-requested ]; then
+        rm -f /tmp/hytale-start-requested
+        if [ -z "$SERVER_PID" ] || ! kill -0 "$SERVER_PID" 2>/dev/null; then
+            start_game_server
+        else
+            log "Server already running, ignoring start request"
+        fi
+    fi
+
+    # Check for restart request
+    if [ -f /tmp/hytale-restart-requested ]; then
+        rm -f /tmp/hytale-restart-requested
+        stop_game_server
+        sleep 2
+        start_game_server
+    fi
+
+    # Check if server crashed (and we didn't request shutdown)
+    if [ -n "$SERVER_PID" ]; then
+        if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+            wait "$SERVER_PID" 2>/dev/null
+            EXIT_CODE=$?
+            log "Server exited with code: $EXIT_CODE"
+            SERVER_PID=""
+            clear_pid_file
+            cleanup_server_input
+
+            if [ "$CLEAN_SHUTDOWN" = "true" ]; then
+                log "Clean shutdown completed"
+                CLEAN_SHUTDOWN=false
+            else
+                discord_crashed
+                log "Server crashed. Use web admin to restart."
+                # Don't auto-restart - let user decide
+            fi
+        fi
+    fi
+
+    sleep 2
+done

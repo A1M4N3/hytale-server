@@ -1,23 +1,35 @@
 import { NextResponse } from 'next/server';
-import { sendControlCommand } from '@/lib/control';
+import { sendControlCommand, getControlStatus } from '@/lib/control';
 import type { ControlResponse } from '@/types';
 
 export async function POST() {
   try {
-    const success = sendControlCommand('RESTART');
+    const status = getControlStatus();
+
+    if (!status.serverRunning) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Server is not running. Use Start instead.',
+        } as ControlResponse,
+        { status: 400 }
+      );
+    }
+
+    const result = sendControlCommand('RESTART');
 
     const response: ControlResponse = {
-      success,
-      message: success
+      success: result.success,
+      message: result.success
         ? 'Restart command sent. Server will restart shortly.'
-        : 'Failed to send restart command. Control pipe may not be available.',
+        : result.error || 'Failed to send restart command.',
     };
 
-    return NextResponse.json(response, { status: success ? 200 : 500 });
+    return NextResponse.json(response, { status: result.success ? 200 : 500 });
   } catch (error) {
     console.error('Error sending restart command:', error);
     return NextResponse.json(
-      { success: false, message: 'Failed to restart server' },
+      { success: false, message: `Failed to restart server: ${error}` },
       { status: 500 }
     );
   }

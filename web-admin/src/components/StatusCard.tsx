@@ -1,6 +1,6 @@
 'use client';
 
-import { Activity, Server, Clock, Hash } from 'lucide-react';
+import { Activity, Server, Clock, Hash, AlertTriangle, CheckCircle } from 'lucide-react';
 import type { ServerStatus } from '@/types';
 
 interface StatusCardProps {
@@ -23,6 +23,7 @@ export function StatusCard({ status, isLoading }: StatusCardProps) {
   }
 
   const isOnline = status?.running ?? false;
+  const controlReady = status?.controlReady ?? false;
 
   return (
     <div className="bg-slate-800 rounded-xl p-6">
@@ -57,7 +58,28 @@ export function StatusCard({ status, isLoading }: StatusCardProps) {
           <Hash className="w-4 h-4" />
           <span>PID: {status?.pid ?? '-'}</span>
         </div>
+
+        {/* Control pipe status */}
+        <div className={`flex items-center gap-3 ${controlReady ? 'text-green-400' : 'text-amber-400'}`}>
+          {controlReady ? (
+            <CheckCircle className="w-4 h-4" />
+          ) : (
+            <AlertTriangle className="w-4 h-4" />
+          )}
+          <span>
+            {controlReady ? 'Controls ready' : 'Controls unavailable'}
+          </span>
+        </div>
       </div>
+
+      {/* Warning banner if controls not ready */}
+      {!controlReady && (
+        <div className="mt-4 p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg">
+          <p className="text-amber-400 text-sm">
+            Control pipe not ready. The entrypoint may need to be restarted.
+          </p>
+        </div>
+      )}
     </div>
   );
 }

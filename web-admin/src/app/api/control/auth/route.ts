@@ -106,8 +106,36 @@ export async function POST(request: Request) {
             lastRefresh: new Date().toISOString(),
           });
 
+          // Also save in hytale-downloader format for shared auth
+          const { writeFileSync, mkdirSync, existsSync } = await import('fs');
+          const downloaderCreds = {
+            access_token: result.access_token,
+            refresh_token: result.refresh_token,
+            expires_at: Math.floor(Date.now() / 1000) + result.expires_in,
+            branch: 'release',
+          };
+
+          // Save to multiple locations where downloader might look
+          const credPaths = [
+            '/data/server-files/.hytale-downloader-credentials.json',
+            '/data/.hytale-downloader-credentials.json',
+            '/server/.hytale-downloader-credentials.json',
+          ];
+
+          for (const path of credPaths) {
+            try {
+              const dir = path.substring(0, path.lastIndexOf('/'));
+              if (!existsSync(dir)) {
+                mkdirSync(dir, { recursive: true });
+              }
+              writeFileSync(path, JSON.stringify(downloaderCreds));
+              console.log(`Saved downloader credentials to ${path}`);
+            } catch (e) {
+              console.error(`Failed to save downloader credentials to ${path}:`, e);
+            }
+          }
+
           // Write session tokens to a file for the server to use
-          const { writeFileSync } = await import('fs');
           writeFileSync('/tmp/hytale-session-token', session.sessionToken);
           writeFileSync('/tmp/hytale-identity-token', session.identityToken);
 
@@ -139,24 +167,71 @@ export async function POST(request: Request) {
       }
 
       case 'refresh': {
-        // Try to refresh tokens
-        const session = await getSessionTokens();
-        if (!session) {
+        // Try to refresh tokens using stored refresh token
+        const stored = loadStoredAuth();
+        if (!stored?.refreshToken) {
           return NextResponse.json(
-            { success: false, message: 'Failed to refresh tokens' },
+            { success: false, message: 'No stored refresh token' },
             { status: 400 }
           );
         }
 
-        // Write session tokens for the server
-        const { writeFileSync } = await import('fs');
-        writeFileSync('/tmp/hytale-session-token', session.sessionToken);
-        writeFileSync('/tmp/hytale-identity-token', session.identityToken);
+        try {
+          const { refreshAccessToken, createGameSession } = await import('@/lib/authTokens');
+          const tokens = await refreshAccessToken(stored.refreshToken);
 
-        return NextResponse.json({
-          success: true,
-          message: 'Tokens refreshed successfully',
-        });
+          // Update stored auth with new refresh token
+          saveStoredAuth({
+            ...stored,
+            refreshToken: tokens.refresh_token,
+            lastRefresh: new Date().toISOString(),
+          });
+
+          // Save downloader credentials
+          const { writeFileSync, mkdirSync, existsSync } = await import('fs');
+          const downloaderCreds = {
+            access_token: tokens.access_token,
+            refresh_token: tokens.refresh_token,
+            expires_at: Math.floor(Date.now() / 1000) + tokens.expires_in,
+            branch: 'release',
+          };
+
+          const credPaths = [
+            '/data/server-files/.hytale-downloader-credentials.json',
+            '/data/.hytale-downloader-credentials.json',
+            '/server/.hytale-downloader-credentials.json',
+          ];
+
+          for (const path of credPaths) {
+            try {
+              const dir = path.substring(0, path.lastIndexOf('/'));
+              if (!existsSync(dir)) {
+                mkdirSync(dir, { recursive: true });
+              }
+              writeFileSync(path, JSON.stringify(downloaderCreds));
+            } catch (e) {
+              console.error(`Failed to save downloader credentials to ${path}:`, e);
+            }
+          }
+
+          // Create game session
+          const session = await createGameSession(tokens.access_token, stored.profileUuid!);
+
+          // Write session tokens for the server
+          writeFileSync('/tmp/hytale-session-token', session.sessionToken);
+          writeFileSync('/tmp/hytale-identity-token', session.identityToken);
+
+          return NextResponse.json({
+            success: true,
+            message: 'Tokens refreshed successfully',
+          });
+        } catch (error) {
+          console.error('Token refresh failed:', error);
+          return NextResponse.json(
+            { success: false, message: `Token refresh failed: ${error}` },
+            { status: 400 }
+          );
+        }
       }
 
       default:

@@ -20,7 +20,7 @@ async function fetchMetrics(): Promise<ServerMetrics> {
   return res.json();
 }
 
-async function controlServer(action: 'restart' | 'shutdown' | 'backup') {
+async function controlServer(action: 'start' | 'restart' | 'shutdown' | 'backup') {
   const res = await fetch(`/api/control/${action}`, { method: 'POST' });
   return res.json();
 }
@@ -36,6 +36,13 @@ export default function Dashboard() {
   const { data: metrics, isLoading: metricsLoading } = useQuery({
     queryKey: ['metrics'],
     queryFn: fetchMetrics,
+  });
+
+  const startMutation = useMutation({
+    mutationFn: () => controlServer('start'),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['status'] });
+    },
   });
 
   const restartMutation = useMutation({
@@ -57,7 +64,7 @@ export default function Dashboard() {
   });
 
   const isLoading = statusLoading || metricsLoading;
-  const isPending = restartMutation.isPending || shutdownMutation.isPending || backupMutation.isPending;
+  const isPending = startMutation.isPending || restartMutation.isPending || shutdownMutation.isPending || backupMutation.isPending;
 
   return (
     <div className="space-y-6 max-w-full">
@@ -75,6 +82,7 @@ export default function Dashboard() {
         <AuthStatusCard />
 
         <QuickActions
+          onStart={() => startMutation.mutate()}
           onRestart={() => restartMutation.mutate()}
           onShutdown={() => shutdownMutation.mutate()}
           onBackup={() => backupMutation.mutate()}
