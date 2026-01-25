@@ -865,12 +865,9 @@ start_game_server() {
 
     discord_starting
 
-    # Setup server input pipe
-    setup_server_input
-
-    # Run server as background process with input pipe
+    # Run server as background process
     cd "$WORK_DIR"
-    $JAVA_CMD < "$SERVER_INPUT_PIPE" &
+    $JAVA_CMD &
     SERVER_PID=$!
     update_pid_file
 
@@ -907,7 +904,6 @@ stop_game_server() {
     wait "$SERVER_PID" 2>/dev/null || true
     SERVER_PID=""
     clear_pid_file
-    cleanup_server_input
 
     log "Server stopped"
 }
@@ -962,7 +958,6 @@ while true; do
             log "Server exited with code: $EXIT_CODE"
             SERVER_PID=""
             clear_pid_file
-            cleanup_server_input
 
             if [ "$CLEAN_SHUTDOWN" = "true" ]; then
                 log "Clean shutdown completed"
