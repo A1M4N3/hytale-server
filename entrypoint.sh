@@ -745,21 +745,29 @@ elif [ "$AUTO_UPDATE" = "true" ]; then
     if hytale-downloader; then
         log "Download complete."
 
-        # Extract downloaded zip files
-        for zipfile in *.zip; do
-            if [ -f "$zipfile" ] && [ "$zipfile" != "Assets.zip" ]; then
-                log "Extracting $zipfile..."
-                unzip -o "$zipfile" -d "$DATA_DIR/server-files/"
+        # Only extract the LATEST server zip (most recently modified, excluding Assets.zip)
+        latest_zip=$(ls -t *.zip 2>/dev/null | grep -v "Assets.zip" | head -n1)
 
-                # Move files from Server/ subdirectory if present
-                if [ -d "$DATA_DIR/server-files/Server" ]; then
-                    mv "$DATA_DIR/server-files/Server"/* "$DATA_DIR/server-files/" 2>/dev/null || true
-                    rmdir "$DATA_DIR/server-files/Server" 2>/dev/null || true
-                fi
+        if [ -n "$latest_zip" ] && [ -f "$latest_zip" ]; then
+            log "Extracting $latest_zip..."
+            unzip -o "$latest_zip" -d "$DATA_DIR/server-files/"
 
-                log "Extraction complete."
+            # Move files from Server/ subdirectory if present
+            if [ -d "$DATA_DIR/server-files/Server" ]; then
+                mv "$DATA_DIR/server-files/Server"/* "$DATA_DIR/server-files/" 2>/dev/null || true
+                rmdir "$DATA_DIR/server-files/Server" 2>/dev/null || true
             fi
-        done
+
+            log "Extraction complete."
+
+            # Clean up old server zip files (keep only the latest)
+            for old_zip in *.zip; do
+                if [ -f "$old_zip" ] && [ "$old_zip" != "Assets.zip" ] && [ "$old_zip" != "$latest_zip" ]; then
+                    log "Removing old version: $old_zip"
+                    rm -f "$old_zip"
+                fi
+            done
+        fi
 
         log "Server files are up to date."
     else
