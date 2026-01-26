@@ -73,4 +73,11 @@ RUN chmod +x /entrypoint.sh
 
 USER hytale
 
+# Ensure graceful shutdown signal
+STOPSIGNAL SIGTERM
+
+# Health check for container orchestrators (k8s, TrueNAS, etc.)
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -sf http://localhost:9000/api/status || exit 1
+
 ENTRYPOINT ["/entrypoint.sh"]

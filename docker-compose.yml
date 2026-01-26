@@ -7,6 +7,9 @@ services:
     container_name: hytale-server
     restart: unless-stopped
 
+    # Give server time to save world data on shutdown (default is 10s)
+    stop_grace_period: 35s
+
     # Host networking for UDP/QUIC (game server)
     # Note: This also exposes the web admin on host port 9000
     network_mode: host
@@ -23,10 +26,11 @@ services:
     environment:
       - WEB_ADMIN_PORT=9000
 
-    # Updated healthcheck to include web admin
+    # Healthcheck only checks web admin (always running)
+    # Game server may stop/start independently
     healthcheck:
-      test: ["CMD-SHELL", "(pgrep -f HytaleServer.jar || exit 1) && (curl -sf http://localhost:9000/api/status || exit 1)"]
+      test: ["CMD-SHELL", "curl -sf http://localhost:9000/api/status || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 120s
+      start_period: 60s

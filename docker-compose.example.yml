@@ -6,6 +6,8 @@ services:
     image: a1m4n3/hytale-server:latest
     container_name: hytale-server
     restart: unless-stopped
+    # Give server time to save world data on shutdown
+    stop_grace_period: 35s
     ports:
       # Game server (UDP/QUIC)
       - "5520:5520/udp"
@@ -17,6 +19,13 @@ services:
     environment:
       # Optional: Change web admin port
       - WEB_ADMIN_PORT=9000
+    # Healthcheck monitors web admin (game server may stop/start independently)
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9000/api/status || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
 
 # First run:
 #   1. docker-compose up (creates config and exits)

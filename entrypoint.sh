@@ -1,5 +1,6 @@
 #!/bin/bash
-set -e
+# NOTE: Deliberately NOT using 'set -e' - we handle errors explicitly
+# to prevent the container from exiting on transient failures
 
 # =============================================================================
 # Hytale Dedicated Server - Enhanced Entrypoint
@@ -601,42 +602,48 @@ handle_control_commands() {
             continue
         fi
 
-        if read -r cmd < "$CONTROL_PIPE" 2>/dev/null; then
-            log "Control command received: $cmd"
-            case "$cmd" in
-                START)
-                    log "Start requested via web admin"
-                    touch /tmp/hytale-start-requested
-                    ;;
-                RESTART)
-                    log "Restart requested via web admin"
-                    touch /tmp/hytale-restart-requested
-                    if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
-                        kill -TERM "$SERVER_PID" 2>/dev/null || true
-                    fi
-                    ;;
-                SHUTDOWN)
-                    log "Shutdown requested via web admin"
-                    CLEAN_SHUTDOWN=true
-                    rm -f /tmp/hytale-restart-requested
-                    if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
-                        kill -TERM "$SERVER_PID" 2>/dev/null || true
-                    fi
-                    ;;
-                BACKUP)
-                    log "Manual backup triggered via web admin"
-                    touch /tmp/trigger-backup
-                    ;;
-                SERVERCMD:*)
-                    # Forward command to server console via input pipe
-                    local server_cmd="${cmd#SERVERCMD:}"
-                    send_server_command "$server_cmd"
-                    ;;
-                *)
-                    log "Unknown control command: $cmd"
-                    ;;
-            esac
+        # Read with timeout to prevent blocking forever
+        # This also prevents busy-waiting when pipe has no writers
+        if read -t 2 -r cmd < "$CONTROL_PIPE" 2>/dev/null; then
+            if [ -n "$cmd" ]; then
+                log "Control command received: $cmd"
+                case "$cmd" in
+                    START)
+                        log "Start requested via web admin"
+                        touch /tmp/hytale-start-requested
+                        ;;
+                    RESTART)
+                        log "Restart requested via web admin"
+                        touch /tmp/hytale-restart-requested
+                        if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
+                            kill -TERM "$SERVER_PID" 2>/dev/null || true
+                        fi
+                        ;;
+                    SHUTDOWN)
+                        log "Shutdown requested via web admin"
+                        CLEAN_SHUTDOWN=true
+                        rm -f /tmp/hytale-restart-requested
+                        if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
+                            kill -TERM "$SERVER_PID" 2>/dev/null || true
+                        fi
+                        ;;
+                    BACKUP)
+                        log "Manual backup triggered via web admin"
+                        touch /tmp/trigger-backup
+                        ;;
+                    SERVERCMD:*)
+                        # Forward command to server console via input pipe
+                        local server_cmd="${cmd#SERVERCMD:}"
+                        send_server_command "$server_cmd"
+                        ;;
+                    *)
+                        log "Unknown control command: $cmd"
+                        ;;
+                esac
+            fi
         fi
+        # Small sleep to prevent busy-waiting on pipe EOF
+        sleep 0.1
     done
 }
 
@@ -666,20 +673,36 @@ handle_shutdown() {
     CLEAN_SHUTDOWN=true
     discord_stopping
 
-    # Stop control handler
+    # Stop control handler first (quick)
     stop_control_handler
 
-    # Stop web admin
-    stop_web_admin
-
-    # Stop game server
+    # Stop game server with timeout (most important - save world data)
     if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
-        log "Stopping server..."
-        kill -TERM "$SERVER_PID" 2>/dev/null
+        log "Stopping server (graceful shutdown, max 25s timeout)..."
+        kill -TERM "$SERVER_PID" 2>/dev/null || true
+
+        # Wait for graceful shutdown with timeout
+        # Using 25s to stay under Docker's default 30s stop timeout
+        local count=0
+        while kill -0 "$SERVER_PID" 2>/dev/null && [ $count -lt 25 ]; do
+            sleep 1
+            count=$((count + 1))
+        done
+
+        # Force kill if still running
+        if kill -0 "$SERVER_PID" 2>/dev/null; then
+            log "Server didn't stop gracefully, force killing..."
+            kill -9 "$SERVER_PID" 2>/dev/null || true
+        fi
+
         wait "$SERVER_PID" 2>/dev/null || true
     fi
 
+    # Stop web admin last (less critical)
+    stop_web_admin
+
     clear_pid_file
+    log "Shutdown complete."
     exit 0
 }
 
